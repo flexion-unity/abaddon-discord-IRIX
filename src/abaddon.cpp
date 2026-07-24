@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <gtkmm.h>
 #include "platform.hpp"
-#include "audio/manager.hpp"
 #include "discord/discord.hpp"
 #include "dialogs/token.hpp"
 #include "dialogs/confirm.hpp"
@@ -19,7 +18,6 @@
 #include "windows/profilewindow.hpp"
 #include "windows/pinnedwindow.hpp"
 #include "windows/threadswindow.hpp"
-#include "windows/voice/voicewindow.hpp"
 #include "startup.hpp"
 #include "notifications/notifications.hpp"
 #include "remoteauth/remoteauthdialog.hpp"
@@ -54,9 +52,6 @@ Abaddon::Abaddon()
     : m_settings(Platform::FindConfigFile())
     , m_discord(GetSettings().UseMemoryDB) // stupid but easy
     , m_emojis(GetResPath("/emojis.db"))
-#ifdef WITH_VOICE
-    , m_audio(GetSettings().Backends)
-#endif
 {
     LoadFromSettings();
 
@@ -78,15 +73,6 @@ Abaddon::Abaddon()
     m_discord.signal_message_sent().connect(sigc::mem_fun(*this, &Abaddon::DiscordOnMessageSent));
     m_discord.signal_disconnected().connect(sigc::mem_fun(*this, &Abaddon::DiscordOnDisconnect));
 
-#ifdef WITH_VOICE
-    m_discord.signal_voice_connected().connect(sigc::mem_fun(*this, &Abaddon::OnVoiceConnected));
-    m_discord.signal_voice_disconnected().connect(sigc::mem_fun(*this, &Abaddon::OnVoiceDisconnected));
-    m_discord.signal_voice_speaking().connect([this](const VoiceSpeakingData &m) {
-        spdlog::get("voice")->debug("{} SSRC: {}", m.UserID, m.SSRC);
-        m_audio.AddSSRC(m.SSRC);
-    });
-#endif
-
     m_discord.signal_channel_accessibility_changed().connect([this](Snowflake id, bool accessible) {
         if (!accessible)
             m_channels_requested.erase(id);
@@ -101,10 +87,6 @@ Abaddon::Abaddon()
             }
         });
     }
-
-#ifdef WITH_VOICE
-    m_audio.SetVADMethod(GetSettings().VAD);
-#endif
 }
 
 Abaddon &Abaddon::Get() {
@@ -266,14 +248,6 @@ int Abaddon::StartGTK() {
         return 1;
     }
 
-#ifdef WITH_VOICE
-    if (!m_audio.OK()) {
-        Gtk::MessageDialog dlg(*m_main_window, "The audio engine could not be initialized!", false, Gtk::MESSAGE_ERROR, Gtk::BUTTONS_OK, true);
-        dlg.set_position(Gtk::WIN_POS_CENTER);
-        dlg.run();
-    }
-#endif
-
 #ifdef _WIN32
     if (m_settings.GetSettings().HideConsole) {
         ShowWindow(GetConsoleWindow(), SW_HIDE);
@@ -307,11 +281,6 @@ int Abaddon::StartGTK() {
     m_main_window->GetChannelList()->signal_action_guild_leave().connect(sigc::mem_fun(*this, &Abaddon::ActionLeaveGuild));
     m_main_window->GetChannelList()->signal_action_guild_settings().connect(sigc::mem_fun(*this, &Abaddon::ActionGuildSettings));
 
-#ifdef WITH_VOICE
-    m_main_window->GetChannelList()->signal_action_join_voice_channel().connect(sigc::mem_fun(*this, &Abaddon::ActionJoinVoiceChannel));
-    m_main_window->GetChannelList()->signal_action_disconnect_voice().connect(sigc::mem_fun(*this, &Abaddon::ActionDisconnectVoice));
-#endif
-
     m_main_window->GetChatWindow()->signal_action_message_edit().connect(sigc::mem_fun(*this, &Abaddon::ActionChatEditMessage));
     m_main_window->GetChatWindow()->signal_action_chat_submit().connect(sigc::mem_fun(*this, &Abaddon::ActionChatInputSubmit));
     m_main_window->GetChatWindow()->signal_action_chat_load_history().connect(sigc::mem_fun(*this, &Abaddon::ActionChatLoadHistory));
@@ -323,6 +292,7 @@ int Abaddon::StartGTK() {
     ActionReloadCSS();
     AttachCSSMonitor();
 
+#ifndef __sgi
     if (m_settings.GetSettings().HideToTray) {
         m_tray = Gtk::StatusIcon::create("discord");
         m_tray->signal_activate().connect(sigc::mem_fun(*this, &Abaddon::on_tray_click));
@@ -335,6 +305,7 @@ int Abaddon::StartGTK() {
 
     m_tray_menu->append(*m_tray_exit);
     m_tray_menu->show_all();
+#endif
 
     m_main_window->signal_hide().connect(sigc::mem_fun(*this, &Abaddon::on_window_hide));
     m_gtk_app->signal_shutdown().connect(sigc::mem_fun(*this, &Abaddon::OnShutdown), false);
@@ -484,59 +455,6 @@ void Abaddon::DiscordOnThreadUpdate(const ThreadUpdateData &data) {
             m_main_window->GetChatWindow()->SetTopic("");
     }
 }
-
-#ifdef WITH_VOICE
-void Abaddon::OnVoiceConnected() {
-    m_audio.StartCaptureDevice();
-    ShowVoiceWindow();
-}
-
-void Abaddon::OnVoiceDisconnected() {
-    m_audio.StopCaptureDevice();
-    m_audio.RemoveAllSSRCs();
-    if (m_voice_window != nullptr) {
-        m_voice_window->close();
-    }
-}
-
-void Abaddon::ShowVoiceWindow() {
-    if (m_voice_window != nullptr) return;
-
-    auto *wnd = new VoiceWindow(m_discord.GetVoiceChannelID());
-    m_voice_window = wnd;
-
-    wnd->signal_mute().connect([this](bool is_mute) {
-        m_discord.SetVoiceMuted(is_mute);
-        m_audio.SetCapture(!is_mute);
-    });
-
-    wnd->signal_deafen().connect([this](bool is_deaf) {
-        m_discord.SetVoiceDeafened(is_deaf);
-        m_audio.SetPlayback(!is_deaf);
-    });
-
-    wnd->signal_mute_user_cs().connect([this](Snowflake id, bool is_mute) {
-        if (const auto ssrc = m_discord.GetSSRCOfUser(id); ssrc.has_value()) {
-            m_audio.SetMuteSSRC(*ssrc, is_mute);
-        }
-    });
-
-    wnd->signal_user_volume_changed().connect([this](Snowflake id, double volume) {
-        auto &vc = m_discord.GetVoiceClient();
-        vc.SetUserVolume(id, volume);
-    });
-
-    wnd->set_position(Gtk::WIN_POS_CENTER);
-
-    wnd->show();
-    wnd->signal_hide().connect([this, wnd]() {
-        m_voice_window = nullptr;
-        delete wnd;
-        delete m_user_menu;
-        SetupUserMenu();
-    });
-}
-#endif
 
 SettingsManager::Settings &Abaddon::GetSettings() {
     return m_settings.GetSettings();
@@ -1084,16 +1002,6 @@ void Abaddon::ActionViewThreads(Snowflake channel_id) {
     window->show();
 }
 
-#ifdef WITH_VOICE
-void Abaddon::ActionJoinVoiceChannel(Snowflake channel_id) {
-    m_discord.ConnectToVoice(channel_id);
-}
-
-void Abaddon::ActionDisconnectVoice() {
-    m_discord.DisconnectFromVoice();
-}
-#endif
-
 std::optional<Glib::ustring> Abaddon::ShowTextPrompt(const Glib::ustring &prompt, const Glib::ustring &title, const Glib::ustring &placeholder, Gtk::Window *window) {
     TextInputDialog dlg(prompt, title, placeholder, window != nullptr ? *window : *m_main_window);
     const auto code = dlg.run();
@@ -1129,12 +1037,7 @@ EmojiResource &Abaddon::GetEmojis() {
     return m_emojis;
 }
 
-#ifdef WITH_VOICE
-AudioManager &Abaddon::GetAudio() {
-    return m_audio;
-}
-#endif
-
+#ifndef __sgi
 void Abaddon::on_tray_click() {
     m_main_window->set_visible(!m_main_window->is_visible());
 }
@@ -1146,11 +1049,16 @@ void Abaddon::on_tray_menu_click() {
 void Abaddon::on_tray_popup_menu(int button, int activate_time) {
     m_tray->popup_menu_at_position(*m_tray_menu, button, activate_time);
 }
+#endif
 
 void Abaddon::on_window_hide() {
+#ifndef __sgi
     if (!m_settings.GetSettings().HideToTray) {
         m_gtk_app->quit();
     }
+#else
+    m_gtk_app->quit();
+#endif
 }
 
 int main(int argc, char **argv) {

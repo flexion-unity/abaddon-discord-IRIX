@@ -12,11 +12,8 @@
 #include "imgmanager.hpp"
 #include "emojis.hpp"
 #include "notifications/notifications.hpp"
-#include "audio/manager.hpp"
 
 #define APP_TITLE "Abaddon"
-
-class AudioManager;
 
 class Abaddon {
 private:
@@ -59,11 +56,6 @@ public:
     void ActionViewPins(Snowflake channel_id);
     void ActionViewThreads(Snowflake channel_id);
 
-#ifdef WITH_VOICE
-    void ActionJoinVoiceChannel(Snowflake channel_id);
-    void ActionDisconnectVoice();
-#endif
-
     std::optional<Glib::ustring> ShowTextPrompt(const Glib::ustring &prompt, const Glib::ustring &title, const Glib::ustring &placeholder = "", Gtk::Window *window = nullptr);
     bool ShowConfirm(const Glib::ustring &prompt, Gtk::Window *window = nullptr);
 
@@ -71,10 +63,6 @@ public:
 
     ImageManager &GetImageManager();
     EmojiResource &GetEmojis();
-
-#ifdef WITH_VOICE
-    AudioManager &GetAudio();
-#endif
 
     std::string GetDiscordToken() const;
     bool IsDiscordActive() const;
@@ -93,13 +81,6 @@ public:
     void DiscordOnMessageSent(const Message &data);
     void DiscordOnDisconnect(bool is_reconnecting, GatewayCloseCode close_code);
     void DiscordOnThreadUpdate(const ThreadUpdateData &data);
-
-#ifdef WITH_VOICE
-    void OnVoiceConnected();
-    void OnVoiceDisconnected();
-
-    void ShowVoiceWindow();
-#endif
 
     SettingsManager::Settings &GetSettings();
 
@@ -147,8 +128,10 @@ protected:
     Gtk::MenuItem *m_user_menu_roles;
     Gtk::MenuItem *m_user_menu_remove_recipient;
     Gtk::Menu *m_user_menu_roles_submenu;
+#ifndef __sgi
     Gtk::Menu *m_tray_menu;
     Gtk::MenuItem *m_tray_exit;
+#endif
 
     void on_user_menu_insert_mention();
     void on_user_menu_ban();
@@ -156,9 +139,11 @@ protected:
     void on_user_menu_copy_id();
     void on_user_menu_open_dm();
     void on_user_menu_remove_recipient();
+#ifndef __sgi
     void on_tray_click();
     void on_tray_popup_menu(int button, int activate_time);
     void on_tray_menu_click();
+#endif
     void on_window_hide();
 
 private:
@@ -174,15 +159,12 @@ private:
     ImageManager m_img_mgr;
     EmojiResource m_emojis;
 
-#ifdef WITH_VOICE
-    AudioManager m_audio;
-    Gtk::Window *m_voice_window = nullptr;
-#endif
-
     mutable std::mutex m_mutex;
     Glib::RefPtr<Gtk::Application> m_gtk_app;
     Glib::RefPtr<Gtk::CssProvider> m_css_provider;
+#ifndef __sgi
     Glib::RefPtr<Gtk::StatusIcon> m_tray;
+#endif
     std::unique_ptr<MainWindow> m_main_window; // wah wah cant create a gtkstylecontext fuck you
 
     Notifications m_notifications;

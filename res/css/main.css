@@ -1,3 +1,151 @@
+/* Discord-like dark theme, applied regardless of the system GTK theme.
+   @define-color overrides the theme's named colors at APPLICATION priority,
+   which outranks the system theme (THEME priority) for every widget. */
+
+@define-color theme_bg_color #36393f;
+@define-color theme_base_color #40444b;
+@define-color theme_fg_color #dcddde;
+@define-color theme_text_color #dcddde;
+@define-color theme_selected_bg_color #5865f2;
+@define-color theme_selected_color #ffffff;
+@define-color insensitive_bg_color #2f3136;
+@define-color insensitive_fg_color #72767d;
+@define-color borders #202225;
+@define-color unfocused_borders #202225;
+
+@define-color discord-darkest #202225;
+@define-color discord-dark #2f3136;
+@define-color discord-mid #36393f;
+@define-color discord-light #40444b;
+@define-color discord-blurple #5865f2;
+@define-color discord-text #dcddde;
+@define-color discord-text-muted #96989d;
+
+window,
+.background,
+.app-window,
+.app-popup {
+    background-color: @discord-mid;
+    color: @discord-text;
+}
+
+label {
+    color: @discord-text;
+}
+
+button {
+    background-color: @discord-light;
+    background-image: none;
+    color: @discord-text;
+    border: none;
+    box-shadow: none;
+}
+
+button:hover {
+    background-color: shade(@discord-light, 1.15);
+}
+
+button:active, button:checked {
+    background-color: shade(@discord-light, 0.9);
+}
+
+entry,
+textview,
+textview text {
+    background-color: @discord-light;
+    color: @discord-text;
+    border: none;
+    caret-color: @discord-text;
+}
+
+entry {
+    border-radius: 4px;
+}
+
+treeview.view,
+list,
+.view {
+    background-color: transparent;
+    color: @discord-text;
+}
+
+treeview.view:selected,
+list row:selected,
+.view:selected {
+    background-color: @discord-blurple;
+    color: #ffffff;
+}
+
+scrollbar {
+    background-color: transparent;
+}
+
+scrollbar slider {
+    background-color: @discord-darkest;
+    border-radius: 4px;
+}
+
+scrollbar slider:hover {
+    background-color: shade(@discord-darkest, 1.3);
+}
+
+menu,
+menuitem,
+popover,
+popover.background,
+.menu {
+    background-color: @discord-dark;
+    color: @discord-text;
+}
+
+menuitem:hover {
+    background-color: @discord-blurple;
+    color: #ffffff;
+}
+
+separator {
+    background-color: @discord-darkest;
+}
+
+tooltip,
+tooltip.background {
+    background-color: @discord-darkest;
+    color: @discord-text;
+}
+
+/* server list column (guild icons) - darkest */
+.classic-guild-list,
+.classic-guild-list > row,
+.channel-browser-pane {
+    background-color: @discord-darkest;
+}
+
+/* channel list column */
+.channel-list {
+    background-color: @discord-dark;
+}
+
+/* chat area */
+.messages {
+    background-color: @discord-mid;
+}
+
+/* member list column */
+.member-list {
+    background-color: @discord-dark;
+}
+
+/* friends list */
+.friends-list {
+    background-color: @discord-mid;
+}
+
+/* message input box */
+.message-input {
+    background-color: @discord-light;
+    border-radius: 8px;
+}
+
 .embed {
     border-radius: 5px;
     padding: 10px;
